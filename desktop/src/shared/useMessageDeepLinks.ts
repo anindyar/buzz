@@ -1,7 +1,10 @@
 import * as React from "react";
 
 import { useAppNavigation } from "@/app/navigation/useAppNavigation";
-import { listenForMessageDeepLinks } from "@/shared/deep-link";
+import {
+  listenForChannelDeepLinks,
+  listenForMessageDeepLinks,
+} from "@/shared/deep-link";
 
 /**
  * Subscribe to `buzz://message` deep links emitted by the Tauri backend
@@ -22,7 +25,11 @@ export function useMessageDeepLinks() {
 
   React.useEffect(() => {
     let cancelled = false;
-    const unlistenPromise = listenForMessageDeepLinks((payload) => {
+    const unlistenChannelPromise = listenForChannelDeepLinks((payload) => {
+      if (cancelled) return;
+      void goChannel(payload.channelId);
+    });
+    const unlistenMessagePromise = listenForMessageDeepLinks((payload) => {
       if (cancelled) return;
       void goChannel(payload.channelId, {
         messageId: payload.messageId,
@@ -31,7 +38,11 @@ export function useMessageDeepLinks() {
     });
     return () => {
       cancelled = true;
-      void unlistenPromise.then((fn) => fn());
+      void Promise.all([unlistenChannelPromise, unlistenMessagePromise]).then(
+        (unlistens) => {
+          for (const unlisten of unlistens) unlisten();
+        },
+      );
     };
   }, [goChannel]);
 }

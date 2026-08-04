@@ -104,6 +104,19 @@ fn activate_main_window(app: &tauri::AppHandle) {
     }
 }
 
+fn parse_channel_deep_link(url: &Url) -> Option<serde_json::Value> {
+    if url.query().is_some() || url.fragment().is_some() || !url.username().is_empty() {
+        return None;
+    }
+    let mut segments = url.path_segments()?;
+    let channel_id = segments.next()?;
+    if segments.next().is_some() {
+        return None;
+    }
+    let channel_id = uuid::Uuid::parse_str(channel_id).ok()?.to_string();
+    Some(serde_json::json!({ "channelId": channel_id }))
+}
+
 /// Parse the query string of a `buzz://message?…` URL into the JSON
 /// payload emitted on `deep-link-message`. Returns `None` when a required
 /// param (`channel`, `id`) is missing or empty — mirroring the validation
@@ -350,6 +363,14 @@ pub(crate) fn handle_deep_link_url(app: &tauri::AppHandle, url_str: &str) {
             );
             let _ = app.emit("deep-link-add-community", payload);
         }
+        Some("channel") => {
+            let Some(payload) = parse_channel_deep_link(&url) else {
+                eprintln!("buzz-desktop: channel deep link missing/invalid channel: {url_str}");
+                return;
+            };
+            activate_main_window(app);
+            let _ = app.emit("deep-link-channel", payload);
+        }
         Some("message") => {
             // `buzz://message?channel=<uuid>&id=<eventId>[&thread=<rootId>]`
             //
@@ -389,8 +410,9 @@ mod tests {
     use url::Url;
 
     use super::{
-        parse_add_community_deep_link, parse_join_deep_link, parse_message_deep_link,
-        parse_nostr_bind_deep_link, PendingCommunityDeepLink, PendingCommunityDeepLinks,
+        parse_add_community_deep_link, parse_channel_deep_link, parse_join_deep_link,
+        parse_message_deep_link, parse_nostr_bind_deep_link, PendingCommunityDeepLink,
+        PendingCommunityDeepLinks,
     };
 
     fn pending(id: &str, relay_url: &str, code: Option<&str>) -> PendingCommunityDeepLink {
@@ -474,6 +496,46 @@ mod tests {
             "buzz://add-community?relay=wss%3A%2F%2F",
         ] {
             assert!(parse_add_community_deep_link(&Url::parse(raw).unwrap()).is_none());
+        }
+    }
+
+    #[test]
+    fn parse_channel_deep_link_accepts_one_path_segment() {
+        let url = Url::parse("buzz://channel/580ca78b-9dae-46f3-8854-bd671853ba32").unwrap();
+        let payload = parse_channel_deep_link(&url).unwrap();
+        assert_eq!(payload["channelId"], "580ca78b-9dae-46f3-8854-bd671853ba32");
+    }
+
+    #[test]
+    fn parse_channel_deep_link_accepts_v7_and_normalizes_uppercase() {
+        for (raw, expected) in [
+            (
+                "buzz://channel/018fdb5d-3a64-7c35-b5f9-4a23e1f9d2d9",
+                "018fdb5d-3a64-7c35-b5f9-4a23e1f9d2d9",
+            ),
+            (
+                "buzz://channel/580CA78B-9DAE-46F3-8854-BD671853BA32",
+                "580ca78b-9dae-46f3-8854-bd671853ba32",
+            ),
+        ] {
+            let payload = parse_channel_deep_link(&Url::parse(raw).unwrap()).unwrap();
+            assert_eq!(payload["channelId"], expected);
+        }
+    }
+
+    #[test]
+    fn parse_channel_deep_link_rejects_malformed_forms() {
+        for raw in [
+            "buzz://channel",
+            "buzz://channel/",
+            "buzz://channel/one/two",
+            "buzz://channel/one?extra=true",
+            "buzz://channel/one#fragment",
+            "buzz://channel/not-a-uuid",
+            "buzz://channel/%2F",
+            "buzz://channel/%00",
+        ] {
+            assert!(parse_channel_deep_link(&Url::parse(raw).unwrap()).is_none());
         }
     }
 

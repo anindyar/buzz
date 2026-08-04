@@ -15,6 +15,8 @@ export interface DeepLinkDeps {
   onAddCommunityAvailable: (listener: () => void) => () => void;
 }
 
+export type ChannelDeepLinkPayload = { channelId: string };
+
 /**
  * Payload emitted by the Rust deep-link handler for `buzz://message?…`.
  * Field names match the JSON shape produced in `desktop/src-tauri/src/lib.rs`.
@@ -157,6 +159,14 @@ export async function listenForDeepLinks(
  * inside the router tree (e.g. AppShell) because the navigation callback
  * uses TanStack Router state.
  */
+export function listenForChannelDeepLinks(
+  onOpen: (payload: ChannelDeepLinkPayload) => void,
+): Promise<UnlistenFn> {
+  return listen<ChannelDeepLinkPayload>("deep-link-channel", (event) => {
+    onOpen(event.payload);
+  });
+}
+
 export function listenForMessageDeepLinks(
   onOpen: (payload: MessageDeepLinkPayload) => void,
 ): Promise<UnlistenFn> {
