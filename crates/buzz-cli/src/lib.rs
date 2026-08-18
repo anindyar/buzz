@@ -239,6 +239,9 @@ enum Cmd {
     /// Community moderation — reports queue, bans, timeouts, audit trail
     #[command(subcommand)]
     Moderation(ModerationCmd),
+    /// Drive a buzz-node remote-ops device (exec/stream/get/put over the relay)
+    #[command(subcommand)]
+    Node(commands::node::NodeCmd),
 }
 
 #[derive(Clone, Copy, clap::ValueEnum)]
@@ -1992,6 +1995,7 @@ async fn run(cli: Cli) -> Result<(), CliError> {
         Cmd::Upload(sub) => commands::upload::dispatch(sub, &client).await,
         Cmd::Mem(sub) => commands::mem::dispatch(sub, &client).await,
         Cmd::Moderation(sub) => commands::moderation::dispatch(sub, &client, &cli.format).await,
+        Cmd::Node(sub) => commands::node::dispatch(sub, &client).await,
         Cmd::Pack(_) => unreachable!("handled above"),
     }
 }

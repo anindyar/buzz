@@ -569,6 +569,12 @@ impl BuzzClient {
         &self.relay_url
     }
 
+    /// Get the NIP-OA auth tag, if this client carries one. Used by `buzz node`
+    /// to authenticate the live WebSocket session against the relay.
+    pub fn auth_tag(&self) -> Option<&Tag> {
+        self.auth_tag.as_ref()
+    }
+
     /// Return the owner pubkey carried by the NIP-OA auth tag, if any.
     ///
     /// The auth tag is `["auth", owner_pubkey, conditions, sig]`; the
